@@ -117,4 +117,39 @@ public class Util {
             );
         }
     }
+
+    /**
+     * Runs the given code on a separate thread that has a large (8 MB) stack,
+     * waits for it to finish and returns whatever it threw.
+     * Deeply recursive parsing up to a default nesting limit needs more stack
+     * than the thread running the tests may have, since the tests may be run
+     * with a small stack (for example -Xss512k). Running the code on a thread
+     * with a known, large stack makes the outcome independent of that setting.
+     * @param task the code to run
+     * @return the Throwable thrown by the task, or null if it completed normally
+     */
+    public static Throwable runWithLargeStack(final Runnable task) {
+        final Throwable[] thrown = new Throwable[1];
+        Thread thread = new Thread(null, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    task.run();
+                } catch (Throwable t) {
+                    thrown[0] = t;
+                }
+            }
+        }, "large-stack", 8L * 1024 * 1024);
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            AssertionError error = new AssertionError(
+                "Interrupted while waiting for the large-stack thread to finish");
+            error.initCause(e);
+            throw error;
+        }
+        return thrown[0];
+    }
 }
